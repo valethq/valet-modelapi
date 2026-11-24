@@ -1,8 +1,8 @@
 # valet-modelapi
 
 `inference@1` **model** providers (ARCHITECTURE 6.1, kind `"model"`) for any OpenAI-compatible
-Chat Completions API or Anthropic Messages-compatible API. valet-agent runs the tool loop and
-valet-contextmanager owns the history; this plugin only translates requests and streams.
+Chat Completions API or Anthropic Messages-compatible API. The caller runs the tool loop and
+owns the history; this plugin only translates requests and streams.
 
 Each entry in `endpoints` becomes its own provider, keyed by its `id`, so a session picks
 `{ "provider": "<id>", "model": "<model id>", "effort"?: "...", "fast"?: true }` and fallbacks can
@@ -83,17 +83,17 @@ OpenRouter, vLLM, llama.cpp, LiteLLM, DeepSeek, ...).
 
 - **Effort / fast.** Sent as request options, not id suffixes. OpenAI gets `reasoning_effort` and
   (when fast) `service_tier: "fast"`; Anthropic gets `output_config.effort` and (when fast) `speed: "fast"`.
-  Legacy ids like `claude-opus-5-5-high` are rewritten by valet-agent before they reach this plugin.
+  Legacy ids like `claude-opus-5-5-high` are rewritten before they reach this plugin.
 - **Usage.** `inputTokens` is uncached input (Anthropic: `input_tokens + cache_creation_input_tokens`;
-  OpenAI: `prompt_tokens - cached_tokens`), `cacheReadTokens` the cached part, so valet-agent's
-  `contextTokens` is the full prompt.
+  OpenAI: `prompt_tokens - cached_tokens`), `cacheReadTokens` the cached part, so `contextTokens`
+  is the full prompt.
 - **Reasoning replay.** `ModelContent` has no reasoning slot, so the agent hands back tool-call turns
   without it. The provider remembers each streamed turn by tool call id and restores it on the next
   request: the Anthropic turn verbatim (signed `thinking` blocks, text, `tool_use`), and for OpenAI
   servers that stream `reasoning_content`/`reasoning`, that field on the assistant message. The cache
   is in memory (512 calls), so it covers tool loops, not a restart.
 - **Errors.** HTTP errors, mid-stream `error` events, refusals (`refused (<category>)`) and truncated
-  streams all end with `finish: error`, so valet-agent's fallbacks apply. Abort ends with `cancelled`.
+  streams all end with `finish: error`, so fallbacks apply. Abort ends with `cancelled`.
 - **Images.** Blobs are inlined as base64. OpenAI tool messages are text-only, so images a tool returns
   follow as a user message.
 - **OpenAI token cap.** No `max_tokens`/`max_completion_tokens` is sent by default, since servers
