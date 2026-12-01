@@ -6,7 +6,7 @@
   "description": "inference@1 model providers for OpenAI-compatible and Anthropic Messages-compatible APIs.",
   "valet": "^0.1.0",
   "main": "./src/index.ts",
-  "provides": ["inference@1"],
+  "provides": ["inference@1", "settings@2"],
   "settings": {
     "sections": {
       "inference": {
@@ -110,9 +110,20 @@
                       },
                       {
                         "id": "utilityModel",
-                        "type": "string",
+                        "type": "ref",
                         "label": "Utility model",
-                        "summary": "Model for side jobs such as session naming. Empty turns them off."
+                        "summary": "Model for side jobs such as session naming. Add an unlisted model under Custom models and save before selecting it.",
+                        "options": { "from": "models", "args": { "endpoint": { "$": "@.id" } } }
+                      },
+                      {
+                        "id": "utilityEffort",
+                        "type": "ref",
+                        "label": "Utility effort",
+                        "when": { "set": "@.utilityModel" },
+                        "options": {
+                          "from": "efforts",
+                          "args": { "endpoint": { "$": "@.id" }, "model": { "$": "@.utilityModel" } }
+                        }
                       },
                       {
                         "id": "retries",

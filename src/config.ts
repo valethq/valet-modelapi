@@ -43,6 +43,7 @@ export interface EndpointConfig {
   promptCache?: boolean;
   /** Model for small side jobs such as session naming. Unset or empty = none. */
   utilityModel?: string;
+  utilityEffort?: string;
   /** Retries on 408/409/429/5xx and connection errors before any output. Default 2. */
   retries?: number;
   /** Unset = discovered from GET <baseUrl>/models. */

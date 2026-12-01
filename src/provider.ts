@@ -2,7 +2,7 @@ import type { InferenceChunk, InferenceRequest, Logger, ModelProvider, UtilityMo
 import type { Adapter } from "./adapter";
 import { anthropicAdapter } from "./anthropic";
 import type { EndpointConfig } from "./config";
-import { apiHeaders, apiUrl, type Fetch, send } from "./http";
+import { apiHeaders, apiUrl, ApiError, type Fetch, send } from "./http";
 import { modelCatalog } from "./models";
 import { openaiAdapter } from "./openai";
 import { readSse } from "./sse";
@@ -17,7 +17,11 @@ export interface ProviderDeps {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function createProvider(ep: EndpointConfig, deps: ProviderDeps): ModelProvider {
+export interface EndpointProvider extends ModelProvider {
+  checkConnection(): Promise<{ text: string; tone: "good" | "warning" }>;
+}
+
+export function createProvider(ep: EndpointConfig, deps: ProviderDeps): EndpointProvider {
   const adapter: Adapter =
     ep.api === "anthropic" ? anthropicAdapter(ep, deps.readBlob) : openaiAdapter(ep, deps.readBlob);
   const apiKey = () => (ep.apiKeySecret ? deps.apiKey(ep.apiKeySecret) : Promise.resolve(undefined));
@@ -65,6 +69,7 @@ export function createProvider(ep: EndpointConfig, deps: ProviderDeps): ModelPro
       const chunks = stream(
         {
           model,
+          ...(ep.utilityEffort?.trim() && { effort: ep.utilityEffort.trim() }),
           system: req.system,
           messages: [{ role: "user", content: [{ type: "text", text: req.prompt }] }],
           tools: [],
@@ -87,6 +92,20 @@ export function createProvider(ep: EndpointConfig, deps: ProviderDeps): ModelPro
     id: ep.id,
     label: ep.label ?? ep.id,
     listModels: catalog.list,
+    async checkConnection() {
+      try {
+        const count = await catalog.refresh();
+        return { text: `Connected. Endpoint listed ${count} models.`, tone: "good" };
+      } catch (error) {
+        return {
+          text:
+            error instanceof ApiError
+              ? `Model list returned HTTP ${error.status}.`
+              : "Could not read the endpoint's model list.",
+          tone: "warning",
+        };
+      }
+    },
     utility,
     stream,
   };

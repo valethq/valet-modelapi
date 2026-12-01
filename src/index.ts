@@ -1,6 +1,7 @@
-import { type Disposable, definePlugin, type PluginContext } from "@valethq/sdk";
+import { definePlugin, type PluginContext } from "@valethq/sdk";
 import type { EndpointConfig, ModelApiConfig } from "./config";
 import { createProvider } from "./provider";
+import { registerSettings } from "./settings";
 
 function checkEndpoints(endpoints: EndpointConfig[]): void {
   const seen = new Set<string>();
@@ -11,7 +12,7 @@ function checkEndpoints(endpoints: EndpointConfig[]): void {
   }
 }
 
-function provideAll(ctx: PluginContext<ModelApiConfig>, config: ModelApiConfig | undefined): Disposable[] {
+function provideAll(ctx: PluginContext<ModelApiConfig>, config: ModelApiConfig | undefined) {
   const endpoints = config?.endpoints ?? [];
   checkEndpoints(endpoints);
   const deps = {
@@ -21,15 +22,19 @@ function provideAll(ctx: PluginContext<ModelApiConfig>, config: ModelApiConfig |
       Buffer.from(await Bun.file(ctx.store.blobs.path(id)).arrayBuffer()).toString("base64"),
     log: ctx.log,
   };
-  return endpoints.map((ep) => ctx.scopes.provide("inference", createProvider(ep, deps), { key: ep.id }));
+  return endpoints.map((ep) => {
+    const provider = createProvider(ep, deps);
+    return { provider, registration: ctx.scopes.provide("inference", provider, { key: ep.id }) };
+  });
 }
 
 export default definePlugin<ModelApiConfig>({
   activate(ctx) {
     let provided = provideAll(ctx, ctx.config);
+    registerSettings(ctx, () => provided.map(({ provider }) => provider));
     ctx.onConfigChange((next) => {
       checkEndpoints(next?.endpoints ?? []);
-      for (const d of provided) d.dispose();
+      for (const { registration } of provided) registration.dispose();
       provided = provideAll(ctx, next);
     });
   },

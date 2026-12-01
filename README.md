@@ -9,8 +9,9 @@ Each entry in `endpoints` becomes its own provider, keyed by its `id`, so a sess
 cross endpoints. Effort and fast mode are `ModelOptions` on the request — never model-id suffixes.
 `listModels` lists each model once with its `efforts` / `fast` flags.
 
-Settings are the plugin's config (`configSchema` / `ctx.config`). There is no separate settings
-panel: edit endpoints, models and custom models in config (or the UI's config form).
+Edit endpoints, models and custom models in plugin settings. The Account panel checks a saved endpoint with
+`GET /models` and refreshes discovery for endpoints with automatic model lists. The utility model and effort
+pickers read from the saved endpoint's model list.
 
 No runtime dependencies: both wire protocols are spoken over `fetch` + a small SSE reader, so the
 same code works against first-party APIs and the many servers that only imitate them (CLIProxyAPI,
@@ -77,6 +78,7 @@ OpenRouter, vLLM, llama.cpp, LiteLLM, DeepSeek, ...).
 | `customModels`           | Extra picker entries (id sent as is).                                                                             |
 | `promptCache`            | Anthropic: `cache_control` on the system prompt and the last message. Default `true`.                             |
 | `utilityModel`           | Model for side jobs such as session naming. Unset = none.                                                         |
+| `utilityEffort`          | Optional reasoning effort for the utility model.                                                                  |
 | `retries`                | Retries on 408/409/429/5xx/529 and connection errors before the stream starts. Default 2.                         |
 
 ## Behaviour notes

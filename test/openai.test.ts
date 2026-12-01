@@ -192,7 +192,7 @@ test("abort mid-stream yields cancelled", async () => {
 });
 
 test("discovers models from GET /models and runs the utility model", async () => {
-  const { p } = provider({ api: "openai", baseUrl: srv.url, utilityModel: "small" });
+  const { p } = provider({ api: "openai", baseUrl: srv.url, utilityModel: "small", utilityEffort: "low" });
   const before = srv.requests.length;
   srv.replyModels(json({ data: [{ id: "a", context_length: 64000 }, { id: "b" }] }));
   const models = await p.listModels();
@@ -207,6 +207,6 @@ test("discovers models from GET /models and runs the utility model", async () =>
   expect(await p.utility?.complete({ system: "name it", prompt: "chat" }, new AbortController().signal)).toBe(
     "A title",
   );
-  expect(srv.requests.at(-1)?.body).toMatchObject({ model: "small" });
+  expect(srv.requests.at(-1)?.body).toMatchObject({ model: "small", reasoning_effort: "low" });
   expect(srv.requests.at(-1)?.body.tools).toBeUndefined();
 });

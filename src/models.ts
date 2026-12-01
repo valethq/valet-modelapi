@@ -74,15 +74,15 @@ export function modelCatalog(
   custom: () => CustomModel[] = () => [],
 ) {
   let cache: { at: number; ttl: number; models: ResolvedModel[] } | undefined;
+  let pending: Promise<ResolvedModel[]> | undefined;
 
   async function discover(): Promise<ResolvedModel[]> {
     const url = apiUrl(ep, ep.api === "anthropic" ? "/models?limit=1000" : "/models");
     const headers = apiHeaders(ep, await apiKey());
     const res = await send(doFetch, url, { headers, signal: AbortSignal.timeout(15_000) }, 0);
-    const body = (await res.json()) as { data?: ListedModel[] };
-    return (body.data ?? [])
-      .filter((m) => typeof m.id === "string")
-      .map((m) => toResolved(fromListing(ep, m)));
+    const body = (await res.json()) as { data?: ListedModel[] } | null;
+    if (!Array.isArray(body?.data)) throw new Error("Expected a model list from the endpoint");
+    return body.data.filter((m) => typeof m.id === "string").map((m) => toResolved(fromListing(ep, m)));
   }
 
   /** Custom models are appended; one that shares an id with a listed model is skipped. */
@@ -97,17 +97,26 @@ export function modelCatalog(
     ];
   }
 
+  async function refresh(): Promise<number> {
+    pending ??= discover().finally(() => {
+      pending = undefined;
+    });
+    const models = await pending;
+    if (ep.models === undefined) cache = { at: Date.now(), ttl: TTL_OK, models };
+    return models.length;
+  }
+
   async function listedModels(): Promise<ResolvedModel[]> {
     // v3: unset means "discover"; an empty list is deliberate — the endpoint offers no listed models.
     if (ep.models !== undefined) return ep.models.map(toResolved);
     if (cache && Date.now() - cache.at < cache.ttl) return cache.models;
     try {
-      cache = { at: Date.now(), ttl: TTL_OK, models: await discover() };
+      await refresh();
     } catch (error) {
       warn("model discovery failed", { endpoint: ep.id, error: String(error) });
       cache = { at: Date.now(), ttl: TTL_FAIL, models: cache?.models ?? [] };
     }
-    return cache.models;
+    return cache?.models ?? [];
   }
 
   /** Picker id -> API model. Unknown ids pass through, so a model missing from the listing still runs. */
@@ -116,5 +125,5 @@ export function modelCatalog(
     return hit ?? { apiModel: id, info: toModelInfo({ id }) };
   }
 
-  return { list: async () => (await all()).map((m) => m.info), resolve };
+  return { list: async () => (await all()).map((m) => m.info), resolve, refresh };
 }
