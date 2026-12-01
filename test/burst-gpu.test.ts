@@ -21,12 +21,14 @@ test("Burst GPU probes the selected model using the endpoint credential and enfo
   const check = provider(endpoint).p.happyHourAvailability;
   if (!check) throw new Error("Missing Burst GPU probe");
   const model = "org/model:free +";
-  const status = { model, available: true, billing_bucket: "burst_gpu" };
+  const status = { model, available: true, billing_bucket: "burst_gpu", reason: "available" };
   server.reply(
     json(status),
-    json({ ...status, available: false }),
+    json({ ...status, available: false, reason: "at_capacity" }),
+    json({ ...status, reason: undefined }),
     json({ ...status, model: "other" }),
     json({ ...status, billing_bucket: "payg" }),
+    json(status, 201),
     json({ error: "invalid token" }, 403),
   );
   expect(await check(model)).toBe(true);
@@ -36,7 +38,8 @@ test("Burst GPU probes the selected model using the endpoint credential and enfo
     headers: { authorization: "Bearer sk-test" },
   });
   expect(await check(model)).toBe(false);
-  for (let i = 0; i < 2; i++) await expect(check(model)).rejects.toThrow("Unexpected CJT");
+  for (let i = 0; i < 3; i++) await expect(check(model)).rejects.toThrow("Unexpected CJT");
+  await expect(check(model)).rejects.toThrow("HTTP 201");
   await expect(check(model)).rejects.toThrow("HTTP 403");
 });
 
@@ -80,7 +83,11 @@ test("Burst GPU reports recognized wait reasons without forwarding response cont
 });
 
 test("every POST including a tool continuation stays on the strict route", async () => {
-  const { p } = provider({ ...endpoint, body: { model: "config-override" } });
+  const { p } = provider({
+    ...endpoint,
+    body: { model: "endpoint-override", stream: false },
+    models: [{ id: "m1", body: { model: "model-override", stream_options: { include_usage: false } } }],
+  });
   const first = server.requests.length;
   server.replyModels(
     json({
@@ -111,10 +118,12 @@ test("every POST including a tool continuation stays on the strict route", async
     strictPath,
     strictPath,
   ]);
-  expect(server.requests.at(-1)).toMatchObject({
-    headers: { authorization: "Bearer sk-test" },
-    body: { model: "m1" },
-  });
+  for (const post of server.requests.slice(first + 1)) {
+    expect(post).toMatchObject({
+      headers: { authorization: "Bearer sk-test" },
+      body: { model: "m1", stream: true, stream_options: { include_usage: true } },
+    });
+  }
 });
 
 test("Burst GPU rejects a redirect to PAYG and rejects an unconfirmed successful inference", async () => {
@@ -123,12 +132,18 @@ test("Burst GPU rejects a redirect to PAYG and rejects an unconfirmed successful
   server.reply(
     () => new Response(null, { status: 307, headers: { location: `${server.url}/chat/completions` } }),
     sse(["[DONE]"]),
+    () => new Response("data: [DONE]\n\n", { headers: { "x-cjt-billing-bucket": "burst_gpu" } }),
   );
   const run = () => collect(p.stream(request([user("go")]), new AbortController().signal));
   expect((await run()).at(-1)).toMatchObject({ reason: "error", error: expect.stringContaining("307") });
   expect((await run()).at(-1)).toMatchObject({ reason: "error", error: expect.stringContaining("billing") });
+  expect((await run()).at(-1)).toMatchObject({
+    reason: "error",
+    error: expect.stringContaining("event stream"),
+  });
   expect(server.requests.slice(first).map((r) => r.path)).toEqual([
     "/burst-gpu/v1/models",
+    strictPath,
     strictPath,
     strictPath,
   ]);
@@ -138,11 +153,42 @@ test("ordinary endpoints have no admission capability, and Burst GPU rejects an 
   expect(provider({ api: "openai", baseUrl: server.url }).p.happyHourAvailability).toBeUndefined();
   expect(() => provider({ ...endpoint, baseUrl: server.url })).toThrow("/burst-gpu/v1");
   expect(() => provider({ ...endpoint, api: "anthropic" })).toThrow("OpenAI Chat Completions");
+  for (const name of ["Authorization", "authorization", "X-Api-Key", "HOST"]) {
+    expect(() => provider({ ...endpoint, headers: { [name]: "override" } })).toThrow(
+      "configured gateway host and member API key secret",
+    );
+  }
   const { p } = provider({ ...endpoint, apiKeySecret: "missing" });
   const first = server.requests.length;
   if (!p.happyHourAvailability) throw new Error("Missing Burst GPU probe");
   await expect(p.happyHourAvailability("m1")).rejects.toThrow("key secret is unavailable");
   expect(server.requests).toHaveLength(first);
+});
+
+test("a lease that closes after the availability check fails on the strict route even with retries", async () => {
+  const { p } = provider({ ...endpoint, retries: 1 });
+  const check = p.burstGpuStatus;
+  if (!check) throw new Error("Missing detailed Burst GPU probe");
+  const closed = () =>
+    Response.json(
+      { error: { message: "burst gpu unavailable" } },
+      { status: 503, headers: { "retry-after": "0.001" } },
+    );
+  server.reply(
+    json({ model: "m1", available: true, billing_bucket: "burst_gpu", reason: "available" }),
+    closed,
+    closed,
+  );
+  expect(await check("m1")).toEqual({ available: true, reason: "available" });
+  const first = server.requests.length;
+  expect(await collect(p.stream(request([user("go")]), new AbortController().signal))).toEqual([
+    { type: "finish", reason: "error", error: "HTTP 503: burst gpu unavailable" },
+  ]);
+  expect(server.requests.slice(first).map((r) => r.path)).toEqual([
+    "/burst-gpu/v1/models",
+    strictPath,
+    strictPath,
+  ]);
 });
 
 test("persisted GPU-only config targets Burst without changing provider ID or path prefix", async () => {

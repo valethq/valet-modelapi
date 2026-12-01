@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { ANTHROPIC_VERSION, type EndpointConfig } from "./config";
 
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;
@@ -38,12 +39,6 @@ export function errorText(status: number, body: string): string {
   return `HTTP ${status}: ${body.slice(0, 500) || "no body"}`;
 }
 
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => (clearTimeout(t), reject(signal.reason)), { once: true });
-  });
-
 function backoff(res: Response | undefined, attempt: number): number {
   const ra = Number(res?.headers.get("retry-after"));
   if (Number.isFinite(ra) && ra > 0) return Math.min(ra * 1000, 10_000);
@@ -68,6 +63,6 @@ export async function send(
     if (res && (!RETRYABLE.has(res.status) || attempt >= retries))
       throw new ApiError(res.status, errorText(res.status, await res.text().catch(() => "")));
     await res?.body?.cancel().catch(() => {});
-    await sleep(backoff(res, attempt), init.signal);
+    await sleep(backoff(res, attempt), undefined, { signal: init.signal });
   }
 }

@@ -32,10 +32,16 @@ and put the member virtual key in the named Valet secret.
 }
 ```
 
-Choose `cjt-burst:<model-alias>` for `valet-chauffeur.config.burstGpuModel`. Chauffeur can probe availability for
-that model with the same member credential. Every inference request, including tool continuations,
-uses the GPU-only route. The gateway checks admission on each request and reports the
-`burst_gpu` billing bucket on success. Existing GPU-only entries using `cjtHappyHourOnly` and `/happy-hour/v1` automatically use the Burst GPU route on the same gateway. Keep their provider ID so queued tickets retain their selection. Configure a separate endpoint for ordinary PAYG sessions.
+Choose `cjt-burst:<model-alias>` for `valet-chauffeur.config.burstGpuModel`. Chauffeur pins the Runner to
+that provider and exact model with an empty fallback chain. Its availability check confirms the same
+model, `burst_gpu` billing bucket, and `available` reason. The gateway checks entitlement and the active
+lease on every inference request, including tool continuations. Model API requires the
+`X-CJT-Billing-Bucket: burst_gpu` response header before delivering the stream and requests token usage
+for each call. Burst GPU contributes zero member PAYG cost.
+
+Existing GPU-only entries using `cjtHappyHourOnly` and `/happy-hour/v1` automatically use the Burst GPU
+route on the same gateway. Keep their provider ID so queued tickets retain their selection. Configure
+a separate endpoint for ordinary PAYG sessions.
 
 ## Config
 

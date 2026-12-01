@@ -98,6 +98,9 @@ export function openaiAdapter(ep: EndpointConfig, readBlob: BlobReader): Adapter
       fast ? { service_tier: "fast" } : undefined,
       ep.body,
       model.body,
+      ep.cjtBurstGpuOnly
+        ? { model: req.model, stream: true, stream_options: { include_usage: true } }
+        : undefined,
     );
   }
 

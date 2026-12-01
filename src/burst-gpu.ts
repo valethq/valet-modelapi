@@ -26,6 +26,10 @@ export function burstGpuEndpoint(ep: EndpointConfig): EndpointConfig {
   if (ep.api !== "openai" || (ep.auth && ep.auth !== "bearer") || !ep.apiKeySecret?.trim()) {
     throw new Error("CJT Burst GPU requires OpenAI Chat Completions and a bearer API key secret");
   }
+  const headers = new Headers(ep.headers);
+  if (headers.has("authorization") || headers.has("x-api-key") || headers.has("host")) {
+    throw new Error("CJT Burst GPU requires the configured gateway host and member API key secret");
+  }
   return { ...ep, cjtBurstGpuOnly: true, baseUrl: url.href };
 }
 
@@ -59,18 +63,19 @@ export function burstGpuCapability(
   async function probe(
     model: string,
     signal: AbortSignal | undefined,
-    detailed: boolean,
+    reportAuthFailure: boolean,
   ): Promise<BurstGpuStatus> {
     const url = new URL(apiUrl(ep, "/availability"));
     url.searchParams.set("model", model);
     const timeout = AbortSignal.timeout(10_000);
     const response = await doFetch(url.href, {
       headers: apiHeaders(ep, await apiKey()),
+      cache: "no-store",
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    if (!response.ok) {
+    if (response.status !== 200) {
       await response.body?.cancel();
-      if (detailed && (response.status === 401 || response.status === 403)) {
+      if (reportAuthFailure && (response.status === 401 || response.status === 403)) {
         return { available: false, reason: response.status === 401 ? "unauthorized" : "forbidden" };
       }
       throw new Error(`CJT Burst GPU availability returned HTTP ${response.status}`);
@@ -85,7 +90,7 @@ export function burstGpuCapability(
       status?.model !== model ||
       status.billing_bucket !== burstGpuBucket ||
       typeof status.available !== "boolean" ||
-      (status.available && (detailed || status.reason !== undefined) && status.reason !== "available")
+      (status.available && status.reason !== "available")
     ) {
       throw new Error("Unexpected CJT Burst GPU availability response");
     }

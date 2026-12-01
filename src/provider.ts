@@ -46,7 +46,6 @@ export function createProvider(
     try {
       const model = await catalog.resolve(req.model);
       const body = await adapter.build(req, model);
-      if (ep.cjtBurstGpuOnly) body.model = model.apiModel;
       const res = await send(
         doFetch,
         apiUrl(ep, adapter.path),
@@ -61,6 +60,13 @@ export function createProvider(
       if (ep.cjtBurstGpuOnly && res.headers.get("x-cjt-billing-bucket") !== burstGpuBucket) {
         await res.body?.cancel();
         throw new Error("CJT gateway did not confirm Burst GPU billing");
+      }
+      if (
+        ep.cjtBurstGpuOnly &&
+        res.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "text/event-stream"
+      ) {
+        await res.body?.cancel();
+        throw new Error("CJT Burst GPU response was not an event stream");
       }
       if (!res.body) throw new Error("response has no body");
       yield* adapter.parse(readSse(res.body));
