@@ -231,6 +231,17 @@
                               "summary": "Fast mode is on unless the selection turns it off."
                             },
                             {
+                              "id": "cost",
+                              "type": "group",
+                              "label": "Price per million",
+                              "summary": "USD per million tokens, for endpoints that publish no price of their own.",
+                              "inputs": [
+                                { "id": "input", "type": "number", "min": 0, "label": "Input" },
+                                { "id": "output", "type": "number", "min": 0, "label": "Output" },
+                                { "id": "cacheRead", "type": "number", "min": 0, "label": "Cache read" }
+                              ]
+                            },
+                            {
                               "id": "body",
                               "type": "map",
                               "label": "Per-model body",

@@ -15,6 +15,8 @@ export interface ModelConfig {
   fast?: boolean;
   /** Fast mode is on unless the request turns it off. */
   fastByDefault?: boolean;
+  /** Price per million tokens, as the provider lists it. Drives cost estimates for runs. */
+  cost?: { input: number; output: number; cacheRead?: number };
   /** Deep-merged into every request body for this model, after the endpoint's `body`. */
   body?: Record<string, unknown>;
 }
