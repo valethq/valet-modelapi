@@ -32,6 +32,10 @@ export interface EndpointConfig {
   api: ApiKind;
   /** Includes the version path: "https://api.openai.com/v1", "https://api.anthropic.com/v1". */
   baseUrl: string;
+  /** CJT GPU-only endpoint. Its base URL must end in /burst-gpu/v1. */
+  cjtBurstGpuOnly?: boolean;
+  /** Legacy configuration kept for existing installations and queued Runners. */
+  cjtHappyHourOnly?: boolean;
   /** Secret name resolved through ctx.secrets (~/.valet/secrets/<name>, then env <NAME>). */
   apiKeySecret?: string;
   /** How the key is sent. Default: bearer for openai, x-api-key for anthropic. */

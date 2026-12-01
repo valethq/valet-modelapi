@@ -2,6 +2,7 @@ import type { InferenceChunk, InferenceRequest, Logger, ModelProvider, UtilityMo
 import type { Adapter } from "./adapter";
 import { anthropicAdapter } from "./anthropic";
 import type { EndpointConfig } from "./config";
+import { burstGpuBucket, burstGpuEndpoint, burstGpuCapability, type BurstGpuCapability } from "./burst-gpu";
 import { apiHeaders, apiUrl, type Fetch, send } from "./http";
 import { modelCatalog } from "./models";
 import { openaiAdapter } from "./openai";
@@ -17,13 +18,25 @@ export interface ProviderDeps {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function createProvider(ep: EndpointConfig, deps: ProviderDeps): ModelProvider {
+export function createProvider(
+  configured: EndpointConfig,
+  deps: ProviderDeps,
+): ModelProvider & Partial<BurstGpuCapability> {
+  const ep = burstGpuEndpoint(configured);
   const adapter: Adapter =
     ep.api === "anthropic" ? anthropicAdapter(ep, deps.readBlob) : openaiAdapter(ep, deps.readBlob);
-  const apiKey = () => (ep.apiKeySecret ? deps.apiKey(ep.apiKeySecret) : Promise.resolve(undefined));
+  const apiKey = async () => {
+    const key = ep.apiKeySecret ? await deps.apiKey(ep.apiKeySecret) : undefined;
+    if (ep.cjtBurstGpuOnly && !key) throw new Error("CJT Burst GPU API key secret is unavailable");
+    return key;
+  };
+  // A redirected POST could reach the ordinary PAYG route. This applies to retries and later tool turns too.
+  const doFetch: Fetch = ep.cjtBurstGpuOnly
+    ? (url, init) => deps.fetch(url, { ...init, redirect: "manual" })
+    : deps.fetch;
   const catalog = modelCatalog(
     ep,
-    deps.fetch,
+    doFetch,
     apiKey,
     deps.log.warn.bind(deps.log),
     () => ep.customModels ?? [],
@@ -33,8 +46,9 @@ export function createProvider(ep: EndpointConfig, deps: ProviderDeps): ModelPro
     try {
       const model = await catalog.resolve(req.model);
       const body = await adapter.build(req, model);
+      if (ep.cjtBurstGpuOnly) body.model = model.apiModel;
       const res = await send(
-        deps.fetch,
+        doFetch,
         apiUrl(ep, adapter.path),
         {
           method: "POST",
@@ -44,6 +58,10 @@ export function createProvider(ep: EndpointConfig, deps: ProviderDeps): ModelPro
         },
         ep.retries ?? 2,
       );
+      if (ep.cjtBurstGpuOnly && res.headers.get("x-cjt-billing-bucket") !== burstGpuBucket) {
+        await res.body?.cancel();
+        throw new Error("CJT gateway did not confirm Burst GPU billing");
+      }
       if (!res.body) throw new Error("response has no body");
       yield* adapter.parse(readSse(res.body));
     } catch (error) {
@@ -86,7 +104,11 @@ export function createProvider(ep: EndpointConfig, deps: ProviderDeps): ModelPro
     kind: "model",
     id: ep.id,
     label: ep.label ?? ep.id,
-    listModels: catalog.list,
+    listModels: ep.cjtBurstGpuOnly
+      ? async () =>
+          (await catalog.list()).map((model) => ({ ...model, cost: { input: 0, output: 0, cacheRead: 0 } }))
+      : catalog.list,
+    ...(ep.cjtBurstGpuOnly && burstGpuCapability(ep, doFetch, apiKey)),
     utility,
     stream,
   };

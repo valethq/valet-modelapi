@@ -1,5 +1,6 @@
 import { type Disposable, definePlugin, type PluginContext } from "@valethq/sdk";
 import type { EndpointConfig, ModelApiConfig } from "./config";
+import { burstGpuEndpoint } from "./burst-gpu";
 import { createProvider } from "./provider";
 
 function checkEndpoints(endpoints: EndpointConfig[]): void {
@@ -7,6 +8,7 @@ function checkEndpoints(endpoints: EndpointConfig[]): void {
   for (const ep of endpoints) {
     if (!ep.id.trim()) throw new Error("endpoint id must not be empty");
     if (seen.has(ep.id)) throw new Error(`duplicate endpoint id "${ep.id}"`);
+    burstGpuEndpoint(ep);
     seen.add(ep.id);
   }
 }

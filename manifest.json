@@ -63,6 +63,19 @@
                         "required": true
                       },
                       {
+                        "id": "cjtBurstGpuOnly",
+                        "type": "bool",
+                        "label": "CJT Burst GPU only",
+                        "summary": "Use the GPU-only OpenAI endpoint ending in /burst-gpu/v1 and expose model availability to Runners.",
+                        "default": false
+                      },
+                      {
+                        "id": "cjtHappyHourOnly",
+                        "type": "bool",
+                        "label": "Legacy Happy Hour pin",
+                        "summary": "Retains Burst GPU routing for saved endpoints. Use CJT Burst GPU only for new entries."
+                      },
+                      {
                         "id": "apiKeySecret",
                         "type": "strict_string",
                         "label": "API key secret",

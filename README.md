@@ -16,6 +16,27 @@ No runtime dependencies: both wire protocols are spoken over `fetch` + a small S
 same code works against first-party APIs and the many servers that only imitate them (CLIProxyAPI,
 OpenRouter, vLLM, llama.cpp, LiteLLM, DeepSeek, ...).
 
+## CJT Burst GPU Runners
+
+Configure a dedicated endpoint in `plugins.valet-modelapi.config.endpoints`. Point it at the CJT gateway
+and put the member virtual key in the named Valet secret.
+
+```json
+{
+  "id": "cjt-burst",
+  "label": "CJT Burst GPU",
+  "api": "openai",
+  "baseUrl": "https://gateway.example/burst-gpu/v1",
+  "apiKeySecret": "cjt_member_key",
+  "cjtBurstGpuOnly": true
+}
+```
+
+Choose `cjt-burst:<model-alias>` for `valet-chauffeur.config.burstGpuModel`. Chauffeur can probe availability for
+that model with the same member credential. Every inference request, including tool continuations,
+uses the GPU-only route. The gateway checks admission on each request and reports the
+`burst_gpu` billing bucket on success. Existing GPU-only entries using `cjtHappyHourOnly` and `/happy-hour/v1` automatically use the Burst GPU route on the same gateway. Keep their provider ID so queued tickets retain their selection. Configure a separate endpoint for ordinary PAYG sessions.
+
 ## Config
 
 ```json
@@ -65,6 +86,7 @@ OpenRouter, vLLM, llama.cpp, LiteLLM, DeepSeek, ...).
 | `api`                    | `"openai"` (POST `/chat/completions`) or `"anthropic"` (POST `/messages`).                                        |
 | `baseUrl`                | Includes the version path, e.g. `https://api.openai.com/v1`.                                                      |
 | `apiKeySecret`           | Secret name: `~/.valet/secrets/<name>`, then env `<NAME>`. Omit for keyless local servers.                        |
+| `cjtBurstGpuOnly`        | Enable GPU-only CJT inference at `/burst-gpu/v1` using the entitled member key.                                   |
 | `auth`                   | `"bearer"` or `"x-api-key"`. Default: bearer for openai, x-api-key for anthropic.                                 |
 | `headers`                | Extra headers, e.g. `anthropic-beta`, `HTTP-Referer`.                                                             |
 | `body`                   | Deep-merged into every request (thinking config, `fallbacks`, provider routing, sampling).                        |

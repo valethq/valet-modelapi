@@ -1,4 +1,4 @@
-import type { InferenceChunk, InferenceRequest, ModelMessage, ModelProvider } from "@valethq/sdk";
+import type { InferenceChunk, InferenceRequest, ModelMessage } from "@valethq/sdk";
 import type { EndpointConfig } from "../src/config";
 import { createProvider } from "../src/provider";
 
@@ -14,7 +14,7 @@ export function provider(ep: Partial<EndpointConfig> & Pick<EndpointConfig, "api
       log: { debug: log, info: log, warn: log, error: log },
     },
   );
-  return { p: p as ModelProvider, logs };
+  return { p, logs };
 }
 
 export function request(messages: ModelMessage[], extra: Partial<InferenceRequest> = {}): InferenceRequest {
