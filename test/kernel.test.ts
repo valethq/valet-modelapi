@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeServer, type Json, sse } from "./fake-server";
 
-// Boots the real kernel with valet-agent and valet-contextmanager; this plugin points at a fake API.
+// Boots the real kernel with Agent, Context Manager and UI; this plugin points at a fake API.
 const CORE = process.env.VALET_CORE_DIR ?? join(import.meta.dir, "..", "..", "valet-core");
 const CLI = join(CORE, "packages/core/src/cli.ts");
 const VALET = join(import.meta.dir, "..", "..");
@@ -49,6 +49,7 @@ beforeAll(async () => {
   shim("valet-modelapi", ROOT);
   shim("valet-agent", join(VALET, "valet-agent"));
   shim("valet-contextmanager", join(VALET, "valet-contextmanager"));
+  shim("valet-ui", join(VALET, "valet-ui"));
   const probe = Bun.serve({ port: 0, fetch: () => new Response("") });
   const port = probe.port as number;
   await probe.stop(true);
@@ -59,6 +60,7 @@ beforeAll(async () => {
       pluginPaths: [join(import.meta.dir, "fixtures", "plugins"), join(home, "plugins")],
       plugins: {
         "valet-fixture-auth": { config: { token: "tok" } },
+        "valet-ui": { config: { host: "127.0.0.1", port: 0 } },
         "valet-modelapi": {
           config: {
             endpoints: [{ id: "fake-openai", api: "openai", baseUrl: srv.url, models: [{ id: "m1" }] }],
@@ -92,7 +94,7 @@ test("lists the endpoint's models and runs a tool loop through valet-agent", asy
   );
   expect(states["valet-modelapi"]).toBe("active");
 
-  const models: Json = await api("/plugins/valet-agent/models");
+  const models: Json = await api("/plugins/valet-ui/agent/models");
   expect(models.providers).toContainEqual(
     expect.objectContaining({
       provider: "fake-openai",
