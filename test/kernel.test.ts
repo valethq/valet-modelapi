@@ -138,6 +138,21 @@ test("lists the endpoint's models and runs a tool loop through valet-agent", asy
   });
   expect(reply.parts[1].data.text).toBe("all done");
 
+  const scope = `/plugins/valet-ui/agent/sessions/${session.id}`;
+  await waitFor(async () => {
+    const state = await api(`${scope}/state`);
+    return state.pendingInputs?.length === 0 && state.activeRunId === undefined;
+  });
+  const fork = await api(`${scope}/fork`, { method: "POST", body: { at: reply.message.id } });
+  expect(fork).toMatchObject({ projectId: project.id });
+  expect(fork.id).not.toBe(session.id);
+  const destination = await api("/api/core/projects", {
+    method: "POST",
+    body: { name: "destination", workspaceDir: mkdtempSync(join(tmpdir(), "valet-modelapi-ws-")) },
+  });
+  const moved = await api(`${scope}/move`, { method: "POST", body: { projectId: destination.id } });
+  expect(moved).toMatchObject({ id: session.id, projectId: destination.id });
+
   const second = srv.requests.filter((r) => r.path === "/v1/chat/completions").at(-1)?.body;
   expect(second.messages.slice(-2)).toEqual([
     {
